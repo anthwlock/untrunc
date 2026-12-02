@@ -17,7 +17,7 @@ If FFCodec changes in future FFmpeg versions, our definition will drift out of s
 causing unexpected runtime behavior (e.g. as seen in https://github.com/anthwlock/untrunc/pull/283).
 
 To identify and apply necessary adjustments:
-1. Look for changes to codec_internal.h after commit d5fc732 (Apr 14, 2026):
+1. Look for changes to codec_internal.h after commit c200628 (Oct 1, 2026):
     https://github.com/FFmpeg/FFmpeg/commits/master/libavcodec/codec_internal.h
 2. If FFCodec changed (e.g., https://github.com/FFmpeg/FFmpeg/commit/4524d527bf):
     - Find the LIBAVCODEC_VERSION_INT at that commit:
@@ -28,12 +28,16 @@ To identify and apply necessary adjustments:
 Reference FFmpeg FFCodec definitions:
 - (59, 25, 100) https://github.com/FFmpeg/FFmpeg/blob/4243da4ff4/libavcodec/codec_internal.h#L112
 - (61, 13, 100) https://github.com/FFmpeg/FFmpeg/blob/4524d527bf/libavcodec/codec_internal.h#L127
-- Master:       https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/codec_internal.h#L127
+- (63, 16, 100) https://github.com/FFmpeg/FFmpeg/blob/c200628eac/libavcodec/codec_internal.h#L129
+- Master:       https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/codec_internal.h#L129
 */
 
 typedef struct FFCodec {
     AVCodec p;
     unsigned caps_internal : 29;
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(63, 16, 100)
+    const enum AVChromaLocation *chroma_locations;
+#endif
     unsigned cb_type : 3;
     int priv_data_size;
     int (*update_thread_context)(struct AVCodecContext *dst,
