@@ -45,21 +45,21 @@ FF_DIR := ffmpeg-$(FF_VER)
 
 ifeq ($(FF_VER), shared)
 	CXXFLAGS += -isystem/usr/include/ffmpeg
-	LDFLAGS += -lavformat -lavcodec -lavutil
+	LDLIBS += -lavformat -lavcodec -lavutil
 else
 	CXXFLAGS += -isystem./$(FF_DIR)
-	LDFLAGS += -L$(FF_DIR)/libavformat -lavformat
-	LDFLAGS += -L$(FF_DIR)/libavcodec -lavcodec
-	LDFLAGS += -L$(FF_DIR)/libavutil -lavutil
-	#LDFLAGS += -L$(FF_DIR)/libswscale/ -lswresample
-	#LDFLAGS += -L$(FF_DIR)/libavresample -lavresample
-	#LDFLAGS += -lz -lbz2 -lX11 -lva -lva-drm -lva-x11 -llzma
-	LDFLAGS += -lpthread -ldl
+	LDLIBS += -L$(FF_DIR)/libavformat -lavformat
+	LDLIBS += -L$(FF_DIR)/libavcodec -lavcodec
+	LDLIBS += -L$(FF_DIR)/libavutil -lavutil
+	#LDLIBS += -L$(FF_DIR)/libswscale/ -lswresample
+	#LDLIBS += -L$(FF_DIR)/libavresample -lavresample
+	#LDLIBS += -lz -lbz2 -lX11 -lva -lva-drm -lva-x11 -llzma
+	LDLIBS += -lpthread -ldl
 
 	ifeq ($(_OS), Darwin)
 		# deprioritize implicit -I /usr/local/include to -isystem so local FFmpeg headers take precedence
 		CXXFLAGS += -isystem/usr/local/include
-		LDFLAGS += -liconv
+		LDLIBS += -liconv
 	endif
 endif
 
@@ -91,14 +91,14 @@ OBJ_GUI := $(SRC_GUI:%.cpp=$(DIR)/%.o)
 DEP_GUI := $(OBJ_GUI:.o=.d)
 
 ifeq ($(TARGET), $(_EXE)-gui)
-	LDFLAGS += -lui -lpthread
+	LDLIBS += -lui -lpthread
 
 	machine = $(shell $(CXX) -dumpmachine)
 	ifneq (,$(findstring mingw,$(machine)))
 		LDFLAGS += -Wl,--subsystem,windows
 		ifeq ($(LIBUI_STATIC), 1)
 			OBJ_GUI += $(DIR)/src/gui/win_resources.o
-			LDFLAGS += -lpthread -luser32 -lkernel32 -lusp10 -lgdi32 -lcomctl32 -luxtheme -lmsimg32 -lcomdlg32 -ld2d1 -ldwrite -lole32 -loleaut32 -loleacc
+			LDLIBS += -lpthread -luser32 -lkernel32 -lusp10 -lgdi32 -lcomctl32 -luxtheme -lmsimg32 -lcomdlg32 -ld2d1 -ldwrite -lole32 -loleaut32 -loleacc
 		endif
 	endif
 endif
@@ -182,10 +182,10 @@ print_info: | $(FF_DIR)
 	@echo
 
 $(EXE): print_info $(OBJ)
-	$(CXX) $(filter-out $<,$^) $(LDFLAGS) -o $@
+	$(CXX) $(filter-out $<,$^) $(LDFLAGS) $(LDLIBS) -o $@
 
 $(EXE)-gui: print_info $(filter-out $(DIR)/src/main.o, $(OBJ)) $(OBJ_GUI)
-	$(CXX) $(filter-out $<,$^) $(LDFLAGS) -o $@
+	$(CXX) $(filter-out $<,$^) $(LDFLAGS) $(LDLIBS) -o $@
 
 $(DIR)/%/win_resources.o: %/win_resources.rc
 	windres.EXE $< $@
