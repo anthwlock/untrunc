@@ -1,6 +1,7 @@
 #include "rsv.h"
 #include "mp4.h"
 #include "common.h"
+#include "hvc1/picture_order.h"
 
 #include <cstring>
 
@@ -457,7 +458,10 @@ void Mp4::repairRsvBen(const string& filename) {
 	logg(I, "  RTMD packets: ", total_rtmd_packets, "\n");
 
 	// Fix track timing
-	for (auto& track : tracks_) track.fixTimes();
+	for (auto& track : tracks_) {
+		track.fixTimes();
+		recoverHevcCompositionOffsets(track, *current_mdat_);
+	}
 
 	// Save the recovered video
 	auto filename_fixed = getPathRepaired(filename_ok_, filename);
