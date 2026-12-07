@@ -110,6 +110,30 @@ That's it you're done!
 
 (Thanks to Tom Sparrow for providing the guide)
 
+### Using a fragmented MP4 as the reference
+
+If the healthy reference came from software that writes fragmented MP4, such
+as OBS, add `-rref` to prepare the complete reference before recovering the
+interrupted recording:
+
+```shell
+./untrunc -rref working-fragmented.mp4 interrupted.mp4
+```
+
+The reference tracks are copied into a temporary regular MP4 without
+re-encoding. The original recordings stay available. Recovery of audio tracks
+that use the same codec still depends on a stable track order in the recording.
+
+You can also prepare a regular reference with FFmpeg:
+
+```shell
+ffmpeg -n -i working-fragmented.mp4 -map 0 -c copy -movflags +faststart working-reference.mp4
+```
+
+Use `working-reference.mp4` as the first argument to Untrunc and keep the
+interrupted recording as the second argument. Stream copying preserves the
+encoded tracks and leaves both original files available for recovery.
+
 
 ### Help/Support
 

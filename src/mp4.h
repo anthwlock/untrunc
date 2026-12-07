@@ -73,7 +73,7 @@ public:
     Mp4() = default;
 	~Mp4();
 
-	void parseOk(const std::string& filename, bool accept_unhealthy=false); // parse the first file
+	void parseOk(const std::string& filename, bool accept_unhealthy=false, bool remuxed_reference=false);
 
 	void printTracks();
 	void printTrackStats();
@@ -167,7 +167,7 @@ private:
 	static BufferedAtom* mdatFromRange(FileRead& file_read, BufferedAtom& mdat);
 	static bool findAtom(FileRead& file_read, std::string atom_name, Atom& atom);
 	BufferedAtom* findMdat(FileRead& file_read);
-	AVFormatContext *context_;
+	AVFormatContext *context_ = nullptr;
 
 	void parseHealthy();
 	void parseTracksOk();
@@ -363,6 +363,7 @@ private:
 	std::vector<std::pair<int, int>> track_order_;
 	std::vector<int> track_order_simple_;
 	bool trust_simple_track_order_ = false;
+	bool remuxed_reference_ = false;
 	int cycle_size_ = 0;  // (average) size of single track_order_ repetition
 	uint64_t next_chunk_idx_ = 0;  // does not count the 'free' track
 	bool ignored_chunk_order_ = false;

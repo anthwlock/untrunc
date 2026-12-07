@@ -23,6 +23,7 @@
 #include <iomanip>  // setprecision
 #include <algorithm>
 #include <fstream>
+#include <set>
 
 extern "C" {
 #include <stdint.h>
@@ -42,6 +43,7 @@ uint64_t Mp4::step_ = 1;
 
 Mp4::~Mp4() {
 	delete root_atom_;
+	avformat_close_input(&context_);
 }
 
 void Mp4::parseHealthy() {
@@ -104,8 +106,9 @@ void Mp4::parseHealthy() {
 }
 
 
-void Mp4::parseOk(const string& filename, bool accept_unhealthy) {
+void Mp4::parseOk(const string& filename, bool accept_unhealthy, bool remuxed_reference) {
 	filename_ok_ = filename;
+	remuxed_reference_ = remuxed_reference;
 	auto& file = openFile(filename);
 
 	logg(I, "parsing healthy moov atom ... \n");
@@ -839,6 +842,32 @@ void Mp4::analyzeFree() {
 	}
 }
 
+static vector<int> findRemuxedTrackOrder(const vector<pair<int, int>>& chunks) {
+	set<int> tracks;
+	for (const auto& chunk : chunks)
+		tracks.insert(chunk.first);
+	const auto period = tracks.size();
+	if (period < 2 || chunks.size() < 4 * period)
+		return {};
+
+	// Remuxing can disturb the first cycle while initial audio and video
+	// timestamps are aligned. Only use a suffix with four complete cycles.
+	for (size_t skipped = 1; skipped <= period && skipped + 4 * period <= chunks.size(); ++skipped) {
+		const auto start = chunks.begin() + skipped;
+		const auto next = start + period;
+		set<int> cycle_tracks;
+		vector<int> order;
+		for (auto chunk = start; chunk != next; ++chunk) {
+			order.push_back(chunk->first);
+			cycle_tracks.insert(chunk->first);
+		}
+		if (cycle_tracks.size() == period &&
+		    equal(next, chunks.end(), start, [](const auto& a, const auto& b) { return a.first == b.first; }))
+			return order;
+	}
+	return {};
+}
+
 void Mp4::genTrackOrder() {
 	if (!current_mdat_) findMdat(*current_file_);
 
@@ -850,6 +879,8 @@ void Mp4::genTrackOrder() {
 	}
 
 	track_order_simple_ = findOrderSimple(order);
+	auto remuxed_order = remuxed_reference_ && track_order_simple_.empty()
+		? findRemuxedTrackOrder(order) : vector<int>{};
 
 	if (g_log_mode >= LogMode::V) {
 		_logg("order ( ", order.size(), "): ");
@@ -859,6 +890,10 @@ void Mp4::genTrackOrder() {
 	}
 	if (findOrder(order))
 		track_order_ = order;
+	else if (!remuxed_order.empty()) {
+		track_order_simple_ = move(remuxed_order);
+		logg(V, "using repeating track order after remux startup\n");
+	}
 
 	for (auto& [i, n_samples] : order) {
 		cycle_size_ += tracks_[i].ss_stats_.averageSize() * n_samples;
@@ -2287,7 +2322,7 @@ void Mp4::repair(const string& filename) {
 	}
 	logg(V, "ss: max_part_size_: ", max_part_size_, "\n");
 
-	if (alreadyRepaired(filename_ok_, filename)) exit(0);
+	if (alreadyRepaired(filename_ok_, filename)) return;
 
 	fallback_track_idx_ = calcFallbackTrackIdx();
 	logg(V, "fallback: ", fallback_track_idx_, "\n");

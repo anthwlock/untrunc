@@ -18,7 +18,11 @@
 
 							*/
 
+#include <algorithm>
+#include <cctype>
 #include <iostream>
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 #include "libavutil/ffversion.h"
@@ -26,6 +30,7 @@
 #include "mp4.h"
 #include "atom.h"
 #include "common.h"
+#include "reference_remux.h"
 
 using namespace std;
 
@@ -36,6 +41,7 @@ void usage() {
 	     << "-n  - no interactive\n" // in Mp4::analyze()
 	     << "\n"
 	     << "repair options:\n"
+	     << "-rref - prepare a complete fragmented reference before recovery\n"
 	     << "-s  - step through unknown sequences\n"
 	     << "-st <step_size> - used with '-s'\n"
 	     << "-sv - stretches video to match audio duration (beta)\n"
@@ -105,6 +111,7 @@ int main(int argc, char *argv[]) {
 	bool listm = false;
 	bool shorten = false;
 	bool force_shorten = false;
+	bool remux_reference = false;
 	off_t arg_offset = -1;
 	int arg_step = -1;
 	int arg_range = -1;
@@ -155,6 +162,7 @@ int main(int argc, char *argv[]) {
 			else if (a == "dcc") g_ignore_out_of_bound_chunks = true;
 			else if (a == "dyn") g_use_chunk_stats = true;
 			else if (a == "rsv-ben") g_rsv_ben_mode = true;
+			else if (a == "rref") remux_reference = true;
 			else if (a == "range") arg_range = kExpectArg;
 			else if (a == "dst") arg_dst = kExpectArg;
 			else if (a == "skip") g_skip_existing = true;
@@ -203,6 +211,7 @@ int main(int argc, char *argv[]) {
 		if (shorten) {Mp4::shorten(ok, corrupt.size() ? stoi(corrupt) : 500, force_shorten); return 0;}
 		if (listm) {Mp4::listm(ok); return 0;}
 
+		std::optional<ReferenceRemux> remuxed_reference;
 		Mp4 mp4;
 		g_mp4 = &mp4;  // singleton is overkill, this is good enough
 		if (arg_step > 0) {
@@ -214,8 +223,27 @@ int main(int argc, char *argv[]) {
 		if (make_streamable) { mp4.makeStreamable(ok, ok + "_streamable" + ext); return 0; }
 		if (mp4.alreadyRepaired(ok, corrupt)) return 0;
 
-		logg(I, "reading ", ok, '\n');
-		mp4.parseOk(ok, (show_atoms || show_info));
+		string reference = ok;
+		if (remux_reference) {
+			string format = ext;
+			std::transform(format.begin(), format.end(), format.begin(),
+			               [](unsigned char c) { return std::tolower(c); });
+			if (format != ".mp4" && format != ".mov" && format != ".m4v")
+				throw std::runtime_error("Use an MP4, M4V or MOV file as the reference with -rref");
+			if (!corrupt.empty()) {
+				namespace fs = std::filesystem;
+				const auto destination = fs::u8path(mp4.getPathRepaired(ok, corrupt));
+				if (fs::exists(destination) &&
+				    (fs::equivalent(destination, fs::u8path(ok)) ||
+				     fs::equivalent(destination, fs::u8path(corrupt))))
+					throw std::runtime_error("The output must differ from both input recordings");
+			}
+			logg(I, "preparing complete reference ", ok, '\n');
+			remuxed_reference.emplace(ext, format == ".mov");
+			reference = remuxed_reference->write(ok);
+		}
+		logg(I, "reading ", reference, '\n');
+		mp4.parseOk(reference, (show_atoms || show_info), remux_reference);
 
 		if (show_tracks) mp4.printTracks();
 		else if (show_atoms) mp4.printAtoms();
@@ -228,6 +256,7 @@ int main(int argc, char *argv[]) {
 	}
 	catch (const char* e) {return cerr << e << '\n', 1;}
 	catch (string e) {return cerr << e << '\n', 1;}
+	catch (const std::exception& e) {return cerr << e.what() << '\n', 1;}
 
 	chkHiddenWarnings();
 	return 0;
