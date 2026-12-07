@@ -64,6 +64,9 @@ else
 endif
 
 CXXFLAGS += -std=c++17 -D_FILE_OFFSET_BITS=64
+ifeq ($(_OS), Windows)
+	LDFLAGS += -ladvapi32
+endif
 
 ifeq ($(IS_RELEASE), 1)
 	CXXFLAGS += -O3
@@ -113,7 +116,7 @@ ifeq ($(NJOBS), 0)
 endif
 
 FF_CONFIG_FLAGS := --disable-doc \
-	--disable-everything --enable-decoders --enable-parser=hevc --disable-vdpau --enable-demuxers --enable-protocol=file \
+	--disable-everything --enable-decoders --enable-parser=hevc --disable-vdpau --enable-demuxers --enable-muxer=mov,mp4 --enable-protocol=file \
 	--disable-avdevice --disable-swresample --disable-swscale --disable-avfilter \
 	--disable-xlib --disable-vaapi --disable-zlib --disable-bzlib --disable-lzma \
 	--disable-audiotoolbox --disable-videotoolbox
