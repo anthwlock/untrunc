@@ -111,6 +111,12 @@ struct SampleSizeStats {
 		normal.onFinished();
 		keyframe.onFinished();
 
+		if (normal.n + keyframe.n < 500) {  // too few samples to estimate how big they can get
+			uint limit = g_max_partsize ? g_max_partsize : g_max_partsize_default;
+			normal.upper_bound = std::max(normal.upper_bound, limit);
+			keyframe.upper_bound = std::max(keyframe.upper_bound, limit);
+		}
+
 		if (!keyframe.n || normal.upper_bound > keyframe.upper_bound) {
 			effective_keyframe = normal;
 		} else {
